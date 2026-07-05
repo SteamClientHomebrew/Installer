@@ -51,6 +51,8 @@
 #include <thread>
 #ifdef _WIN32
 #include <windows.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 #endif
 
 using namespace ImGui;
@@ -433,6 +435,17 @@ void SpawnRendererThread(GLFWwindow* window, const char* glsl_version, std::shar
 
         if (!hasShown) {
             glfwShowWindow(window);
+#ifdef _WIN32
+            // Nudge the outer rect so DWM recomposites the borderless frame; otherwise the
+            // frame changed while hidden is composited stale on 100% scale displays.
+            HWND hWnd = glfwGetWin32Window(window);
+            RECT rect{};
+            GetWindowRect(hWnd, &rect);
+            const int w = rect.right - rect.left;
+            const int h = rect.bottom - rect.top;
+            SetWindowPos(hWnd, NULL, 0, 0, w + 1, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(hWnd, NULL, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+#endif
             hasShown = true;
         }
 
