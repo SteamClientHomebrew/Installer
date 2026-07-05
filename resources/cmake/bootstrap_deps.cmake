@@ -77,6 +77,10 @@ set(JSON_Install       OFF CACHE BOOL "" FORCE)
 # FetchContent declarations
 # ============================================================================
 include(FetchContent)
+# CMake 4.x rejects cmake_minimum_required < 3.5 declared by glew-cmake 2.2.0.
+# The in-place patch below runs too late (after FetchContent_MakeAvailable has
+# already configured glew), so raise the floor for all fetched deps up front.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/thirdparty")
 message(STATUS "[Installer] Fetching dependencies...")
