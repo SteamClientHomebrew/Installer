@@ -322,30 +322,38 @@ static bool KillSteamProcess()
     PROCESSENTRY32W pe;
     pe.dwSize = sizeof(PROCESSENTRY32W);
 
+    std::vector<HANDLE> terminated;
+
     if (Process32FirstW(hSnapshot, &pe)) {
         do {
-            if (_wcsicmp(pe.szExeFile, L"steam.exe") == 0) {
-                HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
-                if (hProcess) {
-                    if (TerminateProcess(hProcess, 0)) {
-                        CloseHandle(hProcess);
-                        CloseHandle(hSnapshot);
-                        return true;
-                    } else {
-                        ShowMessageBox("Whoops!", std::format("Failed to terminate process. Error: {}", GetLastError()), Error);
-                    }
-                    CloseHandle(hProcess);
-                } else {
-                    ShowMessageBox("Whoops!", std::format("Failed to open process. Error: {}", GetLastError()), Error);
-                }
+            if (_wcsicmp(pe.szExeFile, L"steam.exe") != 0 && _wcsicmp(pe.szExeFile, L"steamwebhelper.exe") != 0) {
+                continue;
+            }
+
+            HANDLE hProcess = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+            if (!hProcess) {
+                ShowMessageBox("Whoops!", std::format("Failed to open process. Error: {}", GetLastError()), Error);
+                continue;
+            }
+
+            if (TerminateProcess(hProcess, 0)) {
+                terminated.push_back(hProcess);
+            } else {
+                ShowMessageBox("Whoops!", std::format("Failed to terminate process. Error: {}", GetLastError()), Error);
+                CloseHandle(hProcess);
             }
         } while (Process32NextW(hSnapshot, &pe));
     } else {
         ShowMessageBox("Whoops!", std::format("Failed to retrieve process list. Error: {}", GetLastError()), Error);
     }
 
+    for (HANDLE hProcess : terminated) {
+        WaitForSingleObject(hProcess, 5000);
+        CloseHandle(hProcess);
+    }
+
     CloseHandle(hSnapshot);
-    return false;
+    return !terminated.empty();
 }
 
 static uint64_t GetFolderSize(const std::filesystem::path& path, std::error_code& ec)

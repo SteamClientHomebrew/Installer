@@ -40,7 +40,12 @@
 #include <dpi.h>
 #include <components.h>
 #include <i18n.h>
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
 #include <imspinner.h>
 #include <util.h>
 #include <worker.h>
@@ -83,6 +88,32 @@ struct ComponentState
     {
     }
 };
+
+static bool IsMillenniumWebhelperHook(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+        return false;
+    }
+
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size == 0 || size > 64ull * 1024 * 1024) {
+        return false;
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return false;
+    }
+
+    const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    const std::wstring needle = L"Millennium Webhelper Hook";
+    const char* begin = reinterpret_cast<const char*>(needle.data());
+    const char* end = begin + needle.size() * sizeof(wchar_t);
+
+    return std::search(content.begin(), content.end(), begin, end) != content.end();
+}
 
 ComponentProps MakeComponentProps(std::vector<std::filesystem::path> pathList)
 {
@@ -153,6 +184,14 @@ void InitializeUninstaller()
         };
     }
 
+    for (const auto* cefDir : { "cef.win7x64", "cef.win64" }) {
+        const auto hookPath = steamPath / "bin" / "cef" / cefDir / "version.dll";
+        if (IsMillenniumWebhelperHook(hookPath)) {
+            millenniumPaths.push_back(hookPath);
+        }
+    }
+    millenniumPaths.push_back(steamPath / "millennium-legacy.version.dll");
+
     uninstallComponents = {
         { "Millennium", std::make_tuple(ComponentState({ false, true }), MakeComponentProps(millenniumPaths)) },
         { "Custom Steam Components", std::make_tuple(ComponentState({ false, true }), MakeComponentProps({
@@ -195,16 +234,18 @@ void StartUninstall()
                 continue;
             }
 
+            bool failed = false;
+
             for (const auto& path : props.pathList) {
                 std::error_code ec;
-                std::filesystem::remove_all(path, ec); // Remove the path
+                std::filesystem::remove_all(path, ec);
                 if (ec) {
-                    state.uninstallState.state = ComponentState::UninstallState::Failed;
+                    failed = true;
                     state.uninstallState.errorMessage = ec.message();
-                } else {
-                    state.uninstallState.state = ComponentState::UninstallState::Success;
                 }
             }
+
+            state.uninstallState.state = failed ? ComponentState::UninstallState::Failed : ComponentState::UninstallState::Success;
         }
     }
 
